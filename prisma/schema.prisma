@@ -1,0 +1,364 @@
+// NexusAI - Prisma Schema
+// Phase 1 + Phase 2
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================
+// USER
+// =============================================
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  imageUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  apiKeys        ApiKey[]
+  higgsfieldJobs HiggsfieldJob[]
+  mediaFiles     MediaFile[]
+  userSettings   UserSettings?
+  chatSessions   ChatSession[]
+  thumbnails     Thumbnail[]
+  seoAnalyses    SEOAnalysis[]
+  templates      Template[]
+  costEntries    CostEntry[]
+
+  @@map("users")
+}
+
+// =============================================
+// USER SETTINGS
+// =============================================
+model UserSettings {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  theme       String   @default("dark")
+  language    String   @default("en")
+  emailNotify Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+// =============================================
+// API KEYS (Encrypted)
+// =============================================
+model ApiKey {
+  id           String      @id @default(cuid())
+  userId       String
+  provider     ApiProvider
+  encryptedKey String
+  keyHint      String?
+  label        String?
+  isActive     Boolean     @default(true)
+  lastUsedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@map("api_keys")
+}
+
+enum ApiProvider {
+  HIGGSFIELD
+  OPENAI
+  ANTHROPIC
+  GOOGLE
+  XAI
+  ELEVENLABS
+  STABILITY
+  RUNWAY
+}
+
+// =============================================
+// HIGGSFIELD JOBS (Phase 1)
+// =============================================
+model HiggsfieldJob {
+  id              String              @id @default(cuid())
+  userId          String
+  jobId           String?             @unique
+  type            HiggsfieldJobType
+  status          HiggsfieldJobStatus @default(PENDING)
+  prompt          String?
+  negativePrompt  String?
+  model           String              @default("animate-diff")
+  duration        Float?              @default(3.0)
+  width           Int?                @default(1280)
+  height          Int?                @default(720)
+  fps             Int?                @default(24)
+  motionScale     Float?              @default(127)
+  seed            Int?
+  inputImageUrl   String?
+  outputUrl       String?
+  thumbnailUrl    String?
+  fileSizeBytes   BigInt?
+  durationSecs    Float?
+  errorMessage    String?
+  pollingAttempts Int                 @default(0)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaFile MediaFile?
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("higgsfield_jobs")
+}
+
+enum HiggsfieldJobType {
+  TEXT_TO_VIDEO
+  IMAGE_TO_VIDEO
+  SOUL_MODE
+}
+
+enum HiggsfieldJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// =============================================
+// MEDIA FILES (Phase 1)
+// =============================================
+model MediaFile {
+  id              String    @id @default(cuid())
+  userId          String
+  name            String
+  description     String?
+  type            MediaType
+  url             String
+  thumbnailUrl    String?
+  mimeType        String?
+  sizeBytes       BigInt?
+  width           Int?
+  height          Int?
+  duration        Float?
+  tags            String[]  @default([])
+  isFavorite      Boolean   @default(false)
+  isPublic        Boolean   @default(false)
+  sourceProvider  String?
+  higgsfieldJobId String?   @unique
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  higgsfieldJob HiggsfieldJob? @relation(fields: [higgsfieldJobId], references: [id])
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt(sort: Desc)])
+  @@map("media_files")
+}
+
+enum MediaType {
+  VIDEO
+  IMAGE
+  AUDIO
+  DOCUMENT
+}
+
+// =============================================
+// PHASE 2: CHAT SESSIONS & MESSAGES
+// Unified Chat Hub supporting multiple AI providers
+// =============================================
+model ChatSession {
+  id        String       @id @default(cuid())
+  userId    String
+  title     String       @default("New Chat")
+  provider  ChatProvider @default(OPENAI)
+  model     String       @default("gpt-4o")
+  isPinned  Boolean      @default(false)
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([userId])
+  @@index([createdAt(sort: Desc)])
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id            String      @id @default(cuid())
+  sessionId     String
+  role          MessageRole
+  content       String
+  provider      ChatProvider
+  model         String?
+  tokensUsed    Int?
+  costUsd       Float?
+  attachmentUrl String?
+  metadata      Json?
+  createdAt     DateTime    @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([createdAt])
+  @@map("chat_messages")
+}
+
+enum ChatProvider {
+  OPENAI
+  ANTHROPIC
+  GOOGLE
+  XAI
+  HIGGSFIELD
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+// =============================================
+// PHASE 2: THUMBNAILS
+// AI Thumbnail Generator
+// =============================================
+model Thumbnail {
+  id          String          @id @default(cuid())
+  userId      String
+  title       String
+  prompt      String
+  style       ThumbnailStyle  @default(YOUTUBE)
+  status      GenerationStatus @default(PENDING)
+  variants    Json?           // Array of { url, selected, label }
+  selectedUrl String?
+  editedUrl   String?
+  width       Int             @default(1280)
+  height      Int             @default(720)
+  errorMsg    String?
+  costUsd     Float?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt(sort: Desc)])
+  @@map("thumbnails")
+}
+
+enum ThumbnailStyle {
+  YOUTUBE
+  INSTAGRAM
+  TIKTOK
+  TWITTER
+  BLOG
+  CUSTOM
+}
+
+enum GenerationStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+// =============================================
+// PHASE 2: SEO ANALYSIS
+// AI SEO Suite
+// =============================================
+model SEOAnalysis {
+  id              String   @id @default(cuid())
+  userId          String
+  inputText       String   // The content/topic to analyze
+  platform        String   @default("youtube") // youtube, instagram, tiktok, blog
+  titles          Json?    // Array of generated titles
+  descriptions    Json?    // Array of generated descriptions
+  hashtags        Json?    // Array of hashtags
+  keywords        Json?    // Array of keywords
+  clickbaitScore  Float?   // 0-100
+  seoScore        Float?   // 0-100
+  suggestions     Json?    // Improvement tips
+  metadata        Json?
+  costUsd         Float?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt(sort: Desc)])
+  @@map("seo_analyses")
+}
+
+// =============================================
+// PHASE 2: TEMPLATES
+// Template System for Captions, Thumbnails, Posts
+// =============================================
+model Template {
+  id          String       @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  type        TemplateType
+  category    String?      // e.g., "travel", "tech", "food"
+  content     Json         // Template content/structure
+  variables   Json?        // Customizable variables
+  isPublic    Boolean      @default(false)
+  usageCount  Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt(sort: Desc)])
+  @@map("templates")
+}
+
+enum TemplateType {
+  CAPTION
+  THUMBNAIL
+  POST
+  SEO
+  VIDEO_SCRIPT
+}
+
+// =============================================
+// PHASE 2: COST TRACKER
+// Track AI usage costs across all providers
+// =============================================
+model CostEntry {
+  id        String       @id @default(cuid())
+  userId    String
+  provider  ChatProvider
+  service   String       // "chat", "thumbnail", "seo", "video", etc.
+  model     String?
+  tokens    Int?
+  costUsd   Float        @default(0)
+  metadata  Json?
+  createdAt DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([provider])
+  @@index([createdAt(sort: Desc)])
+  @@map("cost_entries")
+}
