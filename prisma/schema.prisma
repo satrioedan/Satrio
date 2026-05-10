@@ -41,6 +41,14 @@ model User {
   postingJobs      PostingJob[]
   youtubeCommunity YoutubeCommunityPost[]
 
+  // Phase 4
+  avatarJobs       AvatarJob[]
+  dubbingJobs      DubbingJob[]
+  subtitleJobs     SubtitleJob[]
+  affiliateLinks   AffiliateLink[]
+  tiktokTrends     TikTokTrend[]
+  repurposeJobs    RepurposeJob[]
+
   @@map("users")
 }
 
@@ -88,6 +96,8 @@ enum ApiProvider {
   ELEVENLABS
   STABILITY
   RUNWAY
+  HEYGEN
+  HEDRA
 }
 
 // ─────────────────────────────────────────────
@@ -563,4 +573,243 @@ model YoutubeCommunityPost {
   @@index([userId])
   @@index([scheduledAt])
   @@map("youtube_community_posts")
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 4 – AI AVATAR (HeyGen / Hedra)
+// ═══════════════════════════════════════════════════════════════
+model AvatarJob {
+  id              String           @id @default(cuid())
+  userId          String
+  provider        AvatarProvider   @default(HEYGEN)
+  status          GenerationStatus @default(PENDING)
+  externalJobId   String?          @unique
+
+  // Input
+  scriptText      String
+  voiceId         String?
+  avatarId        String?          // provider avatar/character ID
+  avatarImageUrl  String?          // custom face image for Hedra
+  language        String           @default("en")
+  aspectRatio     String           @default("16:9")
+  background      String?          // bg URL or color
+
+  // Output
+  outputUrl       String?
+  thumbnailUrl    String?
+  durationSecs    Float?
+  fileSizeBytes   BigInt?
+
+  // Meta
+  errorMessage    String?
+  costUsd         Float?
+  pollingAttempts Int              @default(0)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("avatar_jobs")
+}
+
+enum AvatarProvider {
+  HEYGEN
+  HEDRA
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 4 – DUBBING & VOICE CLONING (ElevenLabs)
+// ═══════════════════════════════════════════════════════════════
+model DubbingJob {
+  id              String           @id @default(cuid())
+  userId          String
+  status          GenerationStatus @default(PENDING)
+  externalJobId   String?          @unique
+
+  // Input
+  sourceVideoUrl  String?
+  sourceAudioUrl  String?
+  sourceLanguage  String           @default("en")
+  targetLanguages String[]         @default([])
+  voiceCloneId    String?          // ElevenLabs cloned voice ID
+  enableLipSync   Boolean          @default(true)
+  preserveMusic   Boolean          @default(true)
+
+  // Output
+  outputs         Json?            // [{language, audioUrl, videoUrl}]
+  transcriptSrt   String?
+
+  // Meta
+  errorMessage    String?
+  costUsd         Float?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("dubbing_jobs")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 4 – SUBTITLE BURNING
+// ═══════════════════════════════════════════════════════════════
+model SubtitleJob {
+  id             String           @id @default(cuid())
+  userId         String
+  status         GenerationStatus @default(PENDING)
+
+  // Input
+  videoUrl       String
+  language       String           @default("en")
+  style          SubtitleStyle    @default(MODERN)
+  position       String           @default("bottom") // top|middle|bottom
+  fontSize       Int              @default(24)
+  fontColor      String           @default("#FFFFFF")
+  bgColor        String           @default("#000000CC")
+  maxWords       Int              @default(3) // words per line highlight
+
+  // Output
+  outputVideoUrl String?
+  srtUrl         String?          // generated SRT file URL
+  vttUrl         String?          // generated VTT file URL
+  transcript     String?          // raw text
+
+  // Meta
+  errorMessage   String?
+  costUsd        Float?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("subtitle_jobs")
+}
+
+enum SubtitleStyle {
+  MODERN     // word-by-word highlight (like CapCut)
+  CLASSIC    // traditional bottom caption
+  KARAOKE    // color fill animation
+  BOLD       // large centered text
+  MINIMAL    // small clean text
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 4 – AFFILIATE LINKS
+// ═══════════════════════════════════════════════════════════════
+model AffiliateLink {
+  id              String   @id @default(cuid())
+  userId          String
+  name            String           // "Amazon Fire TV"
+  originalUrl     String           // raw affiliate URL
+  shortUrl        String?          // shortened URL
+  platform        String           @default("amazon") // amazon, shopee, lazada, custom
+  category        String?          // tech, fashion, food
+  commission      Float?           // % commission
+  isActive        Boolean          @default(true)
+  clickCount      Int              @default(0)
+  revenue         Float            @default(0)
+  keywords        String[]         @default([]) // trigger keywords for auto-insertion
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isActive])
+  @@map("affiliate_links")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 4 – TIKTOK TRENDS
+// ═══════════════════════════════════════════════════════════════
+model TikTokTrend {
+  id            String   @id @default(cuid())
+  userId        String
+  type          TrendType
+  name          String           // sound name / hashtag
+  externalId    String?          // TikTok sound/hashtag ID
+  viewCount     BigInt?
+  videoCount    BigInt?
+  region        String           @default("US")
+  category      String?
+  trendScore    Float?           // 0-100 trending intensity
+  coverUrl      String?
+  audioUrl      String?          // for sounds
+  isBookmarked  Boolean          @default(false)
+  syncedAt      DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@index([trendScore(sort: Desc)])
+  @@map("tiktok_trends")
+}
+
+enum TrendType {
+  SOUND
+  HASHTAG
+  EFFECT
+  CHALLENGE
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 4 – CONTENT REPURPOSING
+// ═══════════════════════════════════════════════════════════════
+model RepurposeJob {
+  id              String           @id @default(cuid())
+  userId          String
+  status          GenerationStatus @default(PENDING)
+
+  // Source
+  sourceVideoUrl  String
+  sourceDuration  Float?           // seconds
+  sourceTitle     String?
+
+  // Config
+  targetFormat    RepurposeFormat   @default(SHORT)
+  maxClips        Int              @default(3)
+  clipDuration    Int              @default(60)   // max seconds per clip
+  addCaptions     Boolean          @default(true)
+  addHook         Boolean          @default(true) // AI-generated opening hook
+  aspectRatio     String           @default("9:16")
+
+  // Output
+  clips           Json?            // [{url, title, startTime, endTime, hookText}]
+  outputCount     Int              @default(0)
+
+  // Meta
+  errorMessage    String?
+  costUsd         Float?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("repurpose_jobs")
+}
+
+enum RepurposeFormat {
+  SHORT        // YouTube Shorts (≤60s, 9:16)
+  REEL         // IG/FB Reels (≤90s, 9:16)
+  TIKTOK       // TikTok (≤3min, 9:16)
+  CLIP         // Highlight clips (any length)
+  STORY        // 15s story segments
 }
