@@ -1,22 +1,25 @@
 "use client";
 
-import Link          from "next/link";
+import Link            from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton, useUser } from "@clerk/nextjs";
 import {
   LayoutDashboard, Video, Image, Library, Settings, Sparkles,
   ChevronLeft, ChevronRight, Key, History, Zap, MessageSquare,
   ImageIcon, Search, LayoutTemplate, DollarSign, Youtube,
-  Facebook, Calendar, Link2, Instagram, Twitter,
-  Layers, CalendarDays, Bell, GitMerge,
+  Facebook, Calendar, Link2, Layers, CalendarDays, GitMerge,
+  Building2, Users, FileCheck, Globe, TrendingUp, BarChart3,
+  CreditCard,
 } from "lucide-react";
-import { cn }         from "@/lib/utils";
-import { Button }     from "@/components/ui/button";
-import { Badge }      from "@/components/ui/badge";
-import { Separator }  from "@/components/ui/separator";
+import { cn }          from "@/lib/utils";
+import { Button }      from "@/components/ui/button";
+import { Badge }       from "@/components/ui/badge";
+import { Separator }   from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { useSidebarStore }     from "@/store/sidebar-store";
+import { useSidebarStore }      from "@/store/sidebar-store";
 import { useNotificationStore } from "@/store/schedule-store";
+
+// ─── Nav definition ───────────────────────────────────────────────────────────
 
 const navSections = [
   {
@@ -28,16 +31,16 @@ const navSections = [
   {
     label: "AI Tools",
     items: [
-      { label: "Chat Hub",     href: "/dashboard/chat",       icon: MessageSquare, badge: "AI",  badgeColor: "bg-blue-500/20 text-blue-400 border-blue-500/30" },
-      { label: "Higgsfield",   href: "/dashboard/higgsfield", icon: Zap,           badge: "VIDEO", badgeColor: "bg-orange-500/20 text-orange-400 border-orange-500/30",
+      { label: "Chat Hub",   href: "/dashboard/chat",       icon: MessageSquare, badge: "AI",    badgeColor: "bg-blue-500/20 text-blue-400 border-blue-500/30"     },
+      { label: "Higgsfield", href: "/dashboard/higgsfield", icon: Zap,           badge: "VIDEO", badgeColor: "bg-orange-500/20 text-orange-400 border-orange-500/30",
         children: [
           { label: "Text to Video",  href: "/dashboard/higgsfield/text-to-video",  icon: Video   },
           { label: "Image to Video", href: "/dashboard/higgsfield/image-to-video", icon: Image   },
           { label: "History",        href: "/dashboard/higgsfield/history",         icon: History },
         ],
       },
-      { label: "Thumbnails",   href: "/dashboard/thumbnails", icon: ImageIcon, badge: "AI", badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30" },
-      { label: "SEO Suite",    href: "/dashboard/seo",        icon: Search,    badge: "AI", badgeColor: "bg-green-500/20 text-green-400 border-green-500/30"  },
+      { label: "Thumbnails", href: "/dashboard/thumbnails", icon: ImageIcon, badge: "AI", badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30" },
+      { label: "SEO Suite",  href: "/dashboard/seo",        icon: Search,    badge: "AI", badgeColor: "bg-green-500/20 text-green-400 border-green-500/30"   },
     ],
   },
   {
@@ -48,39 +51,58 @@ const navSections = [
     ],
   },
   {
-    label: "Social Media",
+    label: "Social",
     items: [
-      { label: "Accounts",  href: "/dashboard/social/accounts",   icon: Link2,     badge: "NEW", badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30" },
-      { label: "YouTube",   href: "/dashboard/social/youtube",    icon: Youtube   },
-      { label: "Facebook",  href: "/dashboard/social/facebook",   icon: Facebook  },
-      { label: "Scheduler", href: "/dashboard/social/scheduler",  icon: Calendar  },
+      { label: "Accounts",      href: "/dashboard/social/accounts",        icon: Link2,       badge: "NEW", badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30" },
+      { label: "YouTube",       href: "/dashboard/social/youtube",         icon: Youtube       },
+      { label: "Facebook",      href: "/dashboard/social/facebook",        icon: Facebook      },
+      { label: "Scheduler",     href: "/dashboard/social/scheduler",       icon: Calendar      },
     ],
   },
   {
-    label: "Schedule (Phase 5)",
+    label: "Schedule",
     items: [
-      { label: "Calendar",        href: "/dashboard/schedule/calendar",   icon: CalendarDays, badge: "NEW", badgeColor: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" },
-      { label: "Bulk Schedule",   href: "/dashboard/schedule/bulk",       icon: Layers,       badge: "NEW", badgeColor: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30"         },
-      { label: "Cross Post",      href: "/dashboard/schedule/cross-post", icon: GitMerge,     badge: "NEW", badgeColor: "bg-pink-500/20 text-pink-400 border-pink-500/30"         },
-      { label: "Queue Monitor",   href: "/dashboard/schedule/queue",      icon: History                                                                                           },
+      { label: "Calendar",      href: "/dashboard/schedule/calendar",      icon: CalendarDays, badge: "NEW", badgeColor: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" },
+      { label: "Bulk Schedule", href: "/dashboard/schedule/bulk",          icon: Layers,       badge: "NEW", badgeColor: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30"         },
+      { label: "Cross Post",    href: "/dashboard/schedule/cross-post",    icon: GitMerge,     badge: "NEW", badgeColor: "bg-pink-500/20 text-pink-400 border-pink-500/30"         },
+      { label: "Queue Monitor", href: "/dashboard/schedule/queue",         icon: History                                                                                            },
+    ],
+  },
+  {
+    label: "Agency",
+    items: [
+      { label: "Agency HQ",     href: "/dashboard/agency",                 icon: Building2,    badge: "NEW", badgeColor: "bg-amber-500/20 text-amber-400 border-amber-500/30"      },
+      { label: "Clients",       href: "/dashboard/agency/clients",         icon: Users                                                                                             },
+      { label: "Approvals",     href: "/dashboard/agency/approvals",       icon: FileCheck                                                                                         },
+      { label: "Invoices",      href: "/dashboard/agency/invoices",        icon: CreditCard                                                                                        },
+      { label: "White Label",   href: "/dashboard/agency/white-label",     icon: Globe                                                                                             },
+      { label: "Analytics",     href: "/dashboard/agency/analytics",       icon: BarChart3                                                                                         },
+    ],
+  },
+  {
+    label: "Finance",
+    items: [
+      { label: "Monetization",  href: "/dashboard/monetization",           icon: TrendingUp,   badge: "NEW", badgeColor: "bg-green-500/20 text-green-400 border-green-500/30"     },
+      { label: "Cost Tracker",  href: "/dashboard/costs",                  icon: DollarSign                                                                                        },
     ],
   },
   {
     label: "Account",
     items: [
-      { label: "Cost Tracker", href: "/dashboard/costs",    icon: DollarSign },
-      { label: "Settings",     href: "/dashboard/settings", icon: Settings,
+      { label: "Settings",      href: "/dashboard/settings",               icon: Settings,
         children: [
-          { label: "API Keys", href: "/dashboard/settings/api-keys", icon: Key },
+          { label: "API Keys",  href: "/dashboard/settings/api-keys",      icon: Key           },
         ],
       },
     ],
   },
 ];
 
+// ─── Component ────────────────────────────────────────────────────────────────
+
 export function Sidebar() {
-  const pathname = usePathname();
-  const { user }   = useUser();
+  const pathname    = usePathname();
+  const { user }    = useUser();
   const { isCollapsed, toggle } = useSidebarStore();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
 
@@ -93,7 +115,7 @@ export function Sidebar() {
         "flex flex-col h-screen bg-card border-r border-border transition-all duration-300 sticky top-0",
         isCollapsed ? "w-16" : "w-64"
       )}>
-        {/* Logo */}
+        {/* ── Logo ──────────────────────────────────────────────── */}
         <div className={cn(
           "flex items-center h-14 px-4 border-b border-border shrink-0",
           isCollapsed ? "justify-center" : "justify-between"
@@ -124,7 +146,7 @@ export function Sidebar() {
           )}
         </div>
 
-        {/* Nav */}
+        {/* ── Nav ───────────────────────────────────────────────── */}
         <nav className="flex-1 overflow-y-auto scrollbar-thin py-3 px-2">
           {navSections.map((section, sIdx) => (
             <div key={section.label} className={cn(sIdx > 0 && "mt-4")}>
@@ -170,7 +192,7 @@ export function Sidebar() {
                         )}
                       </Tooltip>
 
-                      {/* Sub items */}
+                      {/* Sub-items */}
                       {!isCollapsed && item.children && active && (
                         <div className="ml-4 mt-0.5 space-y-0.5 border-l border-border pl-3">
                           {item.children.map((child) => {
@@ -200,7 +222,7 @@ export function Sidebar() {
           ))}
         </nav>
 
-        {/* Footer */}
+        {/* ── Footer ────────────────────────────────────────────── */}
         <div className={cn(
           "border-t border-border p-3 shrink-0",
           isCollapsed ? "flex justify-center" : "flex items-center gap-3"

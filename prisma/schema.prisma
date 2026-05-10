@@ -1,4 +1,4 @@
-// NexusAI – Prisma Schema  Phase 1-5
+// NexusAI – Prisma Schema  Phase 1-6
 
 generator client {
   provider = "prisma-client-js"
@@ -45,6 +45,14 @@ model User {
   notifications    Notification[]
   queueJobs        QueueJob[]
   bulkSchedules    BulkSchedule[]
+
+  // Phase 6 – Agency / Multi-tenant
+  ownedAgency      Agency?           @relation("AgencyOwner")
+  agencyMemberships AgencyMember[]
+  clientProfile    Client?           @relation("ClientUser")
+  monetizationSources MonetizationSource[]
+  monetizationEntries MonetizationEntry[]
+  revenueSnapshots    RevenueSnapshot[]
 
   @@map("users")
 }
@@ -792,15 +800,466 @@ model Notification {
 }
 
 enum NotificationType {
-  POST_PUBLISHED      // success
-  POST_FAILED         // failure
-  POST_RETRY          // retrying
-  POST_SCHEDULED      // newly scheduled
-  POST_CANCELLED      // cancelled by user
-  QUEUE_STALLED       // BullMQ queue stopped processing
-  TOKEN_EXPIRING      // OAuth token about to expire
-  TOKEN_EXPIRED       // OAuth token expired
-  BULK_COMPLETED      // bulk schedule finished
-  BULK_FAILED         // bulk schedule has failures
-  SYSTEM              // generic system notice
+  POST_PUBLISHED
+  POST_FAILED
+  POST_RETRY
+  POST_SCHEDULED
+  POST_CANCELLED
+  QUEUE_STALLED
+  TOKEN_EXPIRING
+  TOKEN_EXPIRED
+  BULK_COMPLETED
+  BULK_FAILED
+  SYSTEM
+  // Phase 6
+  APPROVAL_REQUESTED
+  APPROVAL_APPROVED
+  APPROVAL_REJECTED
+  INVOICE_ISSUED
+  INVOICE_PAID
+  INVOICE_OVERDUE
+  CLIENT_JOINED
+  CLIENT_CONTENT_REQUEST
+}
+
+
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 6 – AGENCY & MULTI-TENANT
+// One Agency → many Clients; each Client has their own portal.
+// ═══════════════════════════════════════════════════════════════
+model Agency {
+  id            String        @id @default(cuid())
+  ownerId       String        @unique   // The NexusAI user who owns this agency
+  name          String
+  slug          String        @unique   // URL-safe identifier, e.g. "acme-digital"
+  description   String?
+  logoUrl       String?
+  websiteUrl    String?
+  industry      String?
+  plan          AgencyPlan    @default(STARTER)
+  isActive      Boolean       @default(true)
+  trialEndsAt   DateTime?
+
+  // Billing / Stripe
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  billingEmail         String?
+
+  // Stats (denormalized for perf)
+  totalClients  Int           @default(0)
+  activeClients Int           @default(0)
+  totalProjects Int           @default(0)
+  totalRevenue  Float         @default(0)
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  owner         User          @relation("AgencyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members       AgencyMember[]
+  clients       Client[]
+  whiteLabelConfig WhiteLabelConfig?
+
+  @@index([ownerId])
+  @@map("agencies")
+}
+
+enum AgencyPlan { STARTER PROFESSIONAL ENTERPRISE }
+
+// ─── Agency Team Members ─────────────────────────────────────────────────────
+model AgencyMember {
+  id         String       @id @default(cuid())
+  agencyId   String
+  userId     String
+  role       AgencyRole   @default(VIEWER)
+  inviteEmail String?     // set before user joins
+  inviteToken String?     @unique
+  inviteStatus InviteStatus @default(PENDING)
+  joinedAt   DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  agency     Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, userId])
+  @@index([agencyId])
+  @@map("agency_members")
+}
+
+enum AgencyRole   { OWNER ADMIN MANAGER CREATOR VIEWER }
+enum InviteStatus { PENDING ACCEPTED DECLINED EXPIRED }
+
+// ─── Clients ──────────────────────────────────────────────────────────────────
+model Client {
+  id              String        @id @default(cuid())
+  agencyId        String
+  userId          String?       @unique   // if they've created a NexusAI account
+  name            String
+  email           String
+  company         String?
+  logoUrl         String?
+  phone           String?
+  timezone        String        @default("UTC")
+  currency        String        @default("USD")
+  status          ClientStatus  @default(ACTIVE)
+
+  // Portal access
+  portalEnabled   Boolean       @default(true)
+  portalToken     String?       @unique   // magic-link token for passwordless access
+  lastPortalLogin DateTime?
+
+  // Contract / billing
+  monthlyRetainer Float?
+  contractStartAt DateTime?
+  contractEndAt   DateTime?
+  contractUrl     String?
+
+  // Notes / tags
+  notes           String?
+  tags            String[]      @default([])
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  agency          Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user            User?         @relation("ClientUser", fields: [userId], references: [id])
+  projects        ClientProject[]
+  approvals       ContentApproval[]
+  invoices        Invoice[]
+  contentRequests ContentRequest[]
+
+  @@index([agencyId])
+  @@index([email])
+  @@map("clients")
+}
+
+enum ClientStatus { ACTIVE INACTIVE PROSPECT CHURNED }
+
+// ─── Client Projects ──────────────────────────────────────────────────────────
+model ClientProject {
+  id              String        @id @default(cuid())
+  clientId        String
+  agencyId        String
+  name            String
+  description     String?
+  type            ProjectType   @default(CONTENT_PACKAGE)
+  status          ProjectStatus @default(ACTIVE)
+  startDate       DateTime?
+  endDate         DateTime?
+  budget          Float?
+  spentAmount     Float         @default(0)
+  deliverables    Json?         // [{title, status, dueDate, url}]
+  platforms       String[]      @default([])   // YouTube, Instagram, etc.
+  thumbnailUrl    String?
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  client          Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  approvals       ContentApproval[]
+
+  @@index([clientId])
+  @@index([agencyId])
+  @@map("client_projects")
+}
+
+enum ProjectType   { CONTENT_PACKAGE SOCIAL_MANAGEMENT SEO_CAMPAIGN VIDEO_PRODUCTION BRAND_IDENTITY CUSTOM }
+enum ProjectStatus { ACTIVE PAUSED COMPLETED CANCELLED ON_HOLD }
+
+// ─── Content Approvals ────────────────────────────────────────────────────────
+model ContentApproval {
+  id              String           @id @default(cuid())
+  clientId        String
+  projectId       String?
+  agencyId        String
+  title           String
+  description     String?
+  contentType     ContentType      @default(VIDEO)
+  status          ApprovalStatus   @default(PENDING_REVIEW)
+  priority        ApprovalPriority @default(NORMAL)
+
+  // Content payload
+  videoUrl        String?
+  imageUrls       String[]         @default([])
+  thumbnailUrl    String?
+  caption         String?
+  hashtags        String[]         @default([])
+  platform        String?
+  scheduledAt     DateTime?
+
+  // Feedback
+  clientFeedback  String?
+  agencyNotes     String?
+  revisionCount   Int              @default(0)
+  maxRevisions    Int              @default(3)
+
+  // Review
+  submittedAt     DateTime?
+  reviewedAt      DateTime?
+  reviewedBy      String?          // userId
+  approvedAt      DateTime?
+  rejectedAt      DateTime?
+  rejectionReason String?
+
+  // Version history stored as JSON
+  versions        Json?            // [{version, url, notes, createdAt}]
+
+  dueDate         DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project         ClientProject?   @relation(fields: [projectId], references: [id])
+  comments        ApprovalComment[]
+
+  @@index([clientId])
+  @@index([agencyId])
+  @@index([status])
+  @@map("content_approvals")
+}
+
+enum ContentType      { VIDEO SHORT REEL POST STORY CAROUSEL THUMBNAIL COPY GRAPHIC }
+enum ApprovalStatus   { DRAFT PENDING_REVIEW IN_REVIEW REVISION_REQUESTED APPROVED REJECTED PUBLISHED }
+enum ApprovalPriority { LOW NORMAL HIGH URGENT }
+
+model ApprovalComment {
+  id           String   @id @default(cuid())
+  approvalId   String
+  authorId     String?  // null if from client portal
+  authorName   String
+  authorRole   String   @default("agency")  // "agency" | "client"
+  content      String
+  attachmentUrl String?
+  isInternal   Boolean  @default(false)  // agency-only note
+  createdAt    DateTime @default(now())
+
+  approval     ContentApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+
+  @@index([approvalId])
+  @@map("approval_comments")
+}
+
+// ─── Content Requests (from clients) ─────────────────────────────────────────
+model ContentRequest {
+  id           String          @id @default(cuid())
+  clientId     String
+  agencyId     String
+  title        String
+  description  String
+  platform     String?
+  contentType  ContentType     @default(VIDEO)
+  priority     ApprovalPriority @default(NORMAL)
+  status       RequestStatus   @default(OPEN)
+  dueDate      DateTime?
+  notes        String?
+  resolvedAt   DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  client       Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@index([agencyId])
+  @@index([status])
+  @@map("content_requests")
+}
+
+enum RequestStatus { OPEN IN_PROGRESS COMPLETED DECLINED }
+
+// ─── Invoices ─────────────────────────────────────────────────────────────────
+model Invoice {
+  id              String         @id @default(cuid())
+  agencyId        String
+  clientId        String
+  invoiceNumber   String         // e.g. "INV-2025-001"
+  status          InvoiceStatus  @default(DRAFT)
+
+  issueDate       DateTime       @default(now())
+  dueDate         DateTime
+  paidAt          DateTime?
+  paidMethod      String?
+
+  currency        String         @default("USD")
+  subtotal        Float
+  taxRate         Float          @default(0)
+  taxAmount       Float          @default(0)
+  discount        Float          @default(0)
+  total           Float
+  notes           String?
+  termsAndConditions String?
+
+  // Stripe
+  stripePaymentIntentId String?
+  stripeInvoiceId       String?
+  paymentUrl            String?
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  client          Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  items           InvoiceItem[]
+
+  @@index([agencyId])
+  @@index([clientId])
+  @@index([status])
+  @@map("invoices")
+}
+
+enum InvoiceStatus { DRAFT ISSUED PAID OVERDUE CANCELLED REFUNDED }
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Float    @default(1)
+  unitPrice   Float
+  total       Float
+  createdAt   DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("invoice_items")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 6 – WHITE LABEL CONFIG
+// Per-agency branding: logo, colors, domain, custom CSS
+// ═══════════════════════════════════════════════════════════════
+model WhiteLabelConfig {
+  id              String   @id @default(cuid())
+  agencyId        String   @unique
+
+  // Branding
+  brandName       String   @default("NexusAI")
+  logoUrl         String?
+  faviconUrl      String?
+  primaryColor    String   @default("#5a6aff")
+  secondaryColor  String   @default("#8b5cf6")
+  accentColor     String   @default("#06b6d4")
+  bgColor         String   @default("#0a0a14")
+  textColor       String   @default("#f1f5f9")
+
+  // Domain
+  customDomain    String?  @unique
+  domainVerified  Boolean  @default(false)
+  domainVerifyToken String?
+
+  // Copy
+  tagline         String?
+  supportEmail    String?
+  supportUrl      String?
+  privacyUrl      String?
+  termsUrl        String?
+
+  // Feature flags
+  hideNexusAIBranding Boolean @default(false)
+  allowClientSignup   Boolean @default(true)
+  enableClientPortal  Boolean @default(true)
+  enableInvoicing     Boolean @default(true)
+
+  // Custom CSS injection
+  customCss       String?
+
+  // Email settings
+  emailFromName   String?
+  emailFromAddress String?
+  emailLogo       String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  agency          Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@map("white_label_configs")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 6 – MONETIZATION TRACKER
+// YouTube AdSense, TikTok Fund, Affiliate, Brand Deals
+// ═══════════════════════════════════════════════════════════════
+model MonetizationSource {
+  id              String              @id @default(cuid())
+  userId          String
+  type            MonetizationType
+  name            String              // e.g. "YouTube AdSense – Tech Channel"
+  platform        String?             // youtube, tiktok, instagram, etc.
+  accountId       String?             // channel ID / account
+  currency        String              @default("USD")
+  isActive        Boolean             @default(true)
+  trackingUrl     String?
+  apiKeyEncrypted String?
+  notes           String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries         MonetizationEntry[]
+
+  @@index([userId])
+  @@index([type])
+  @@map("monetization_sources")
+}
+
+enum MonetizationType {
+  YOUTUBE_ADSENSE
+  TIKTOK_CREATOR_FUND
+  TIKTOK_LIVE_GIFT
+  INSTAGRAM_BADGE
+  INSTAGRAM_REEL_BONUS
+  FACEBOOK_INSTREAM
+  AFFILIATE
+  BRAND_DEAL
+  SPONSORSHIP
+  MERCHANDISE
+  SUBSCRIPTION
+  CONSULTING
+  OTHER
+}
+
+model MonetizationEntry {
+  id              String   @id @default(cuid())
+  userId          String
+  sourceId        String
+  date            DateTime @db.Date
+  amount          Float
+  currency        String   @default("USD")
+  amountUsd       Float    // normalized to USD
+  views           BigInt?
+  clicks          Int?
+  cpm             Float?   // cost per 1000 views
+  ctr             Float?   // click-through rate %
+  platform        String?
+  contentId       String?  // video/post ID
+  contentTitle    String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source          MonetizationSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([sourceId])
+  @@index([date(sort: Desc)])
+  @@map("monetization_entries")
+}
+
+model RevenueSnapshot {
+  id              String   @id @default(cuid())
+  userId          String
+  period          String   // "2025-05" (YYYY-MM)
+  totalRevenue    Float
+  totalViews      BigInt?
+  avgCpm          Float?
+  bySource        Json?    // {sourceId: amount}
+  byPlatform      Json?    // {youtube: amount, tiktok: amount}
+  byType          Json?    // {ADSENSE: amount, AFFILIATE: amount}
+  createdAt       DateTime @default(now())
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, period])
+  @@index([userId])
+  @@map("revenue_snapshots")
 }
