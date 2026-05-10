@@ -1,5 +1,4 @@
-// NexusAI – Prisma Schema
-// Phase 1 + Phase 2 + Phase 3
+// NexusAI – Prisma Schema  Phase 1-5
 
 generator client {
   provider = "prisma-client-js"
@@ -22,32 +21,30 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // Phase 1
   apiKeys        ApiKey[]
   higgsfieldJobs HiggsfieldJob[]
   mediaFiles     MediaFile[]
   userSettings   UserSettings?
-
-  // Phase 2
-  chatSessions ChatSession[]
-  thumbnails   Thumbnail[]
-  seoAnalyses  SEOAnalysis[]
-  templates    Template[]
-  costEntries  CostEntry[]
-
-  // Phase 3
+  chatSessions   ChatSession[]
+  thumbnails     Thumbnail[]
+  seoAnalyses    SEOAnalysis[]
+  templates      Template[]
+  costEntries    CostEntry[]
   socialAccounts   SocialAccount[]
   scheduledPosts   ScheduledPost[]
   postingJobs      PostingJob[]
   youtubeCommunity YoutubeCommunityPost[]
-
-  // Phase 4
   avatarJobs       AvatarJob[]
   dubbingJobs      DubbingJob[]
   subtitleJobs     SubtitleJob[]
   affiliateLinks   AffiliateLink[]
   tiktokTrends     TikTokTrend[]
   repurposeJobs    RepurposeJob[]
+
+  // Phase 5
+  notifications    Notification[]
+  queueJobs        QueueJob[]
+  bulkSchedules    BulkSchedule[]
 
   @@map("users")
 }
@@ -67,7 +64,7 @@ model UserSettings {
 }
 
 // ─────────────────────────────────────────────
-// API KEYS (encrypted, Phase 1)
+// API KEYS
 // ─────────────────────────────────────────────
 model ApiKey {
   id           String      @id @default(cuid())
@@ -101,7 +98,7 @@ enum ApiProvider {
 }
 
 // ─────────────────────────────────────────────
-// HIGGSFIELD (Phase 1)
+// HIGGSFIELD
 // ─────────────────────────────────────────────
 model HiggsfieldJob {
   id              String              @id @default(cuid())
@@ -139,22 +136,11 @@ model HiggsfieldJob {
   @@map("higgsfield_jobs")
 }
 
-enum HiggsfieldJobType {
-  TEXT_TO_VIDEO
-  IMAGE_TO_VIDEO
-  SOUL_MODE
-}
-
-enum HiggsfieldJobStatus {
-  PENDING
-  PROCESSING
-  COMPLETED
-  FAILED
-  CANCELLED
-}
+enum HiggsfieldJobType   { TEXT_TO_VIDEO IMAGE_TO_VIDEO SOUL_MODE }
+enum HiggsfieldJobStatus { PENDING PROCESSING COMPLETED FAILED CANCELLED }
 
 // ─────────────────────────────────────────────
-// MEDIA FILES (Phase 1)
+// MEDIA FILES
 // ─────────────────────────────────────────────
 model MediaFile {
   id              String    @id @default(cuid())
@@ -186,15 +172,10 @@ model MediaFile {
   @@map("media_files")
 }
 
-enum MediaType {
-  VIDEO
-  IMAGE
-  AUDIO
-  DOCUMENT
-}
+enum MediaType { VIDEO IMAGE AUDIO DOCUMENT }
 
 // ─────────────────────────────────────────────
-// PHASE 2 – CHAT
+// PHASE 2 MODELS
 // ─────────────────────────────────────────────
 model ChatSession {
   id        String       @id @default(cuid())
@@ -211,7 +192,6 @@ model ChatSession {
   messages ChatMessage[]
 
   @@index([userId])
-  @@index([createdAt(sort: Desc)])
   @@map("chat_sessions")
 }
 
@@ -234,23 +214,9 @@ model ChatMessage {
   @@map("chat_messages")
 }
 
-enum ChatProvider {
-  OPENAI
-  ANTHROPIC
-  GOOGLE
-  XAI
-  HIGGSFIELD
-}
+enum ChatProvider { OPENAI ANTHROPIC GOOGLE XAI HIGGSFIELD }
+enum MessageRole  { USER ASSISTANT SYSTEM }
 
-enum MessageRole {
-  USER
-  ASSISTANT
-  SYSTEM
-}
-
-// ─────────────────────────────────────────────
-// PHASE 2 – THUMBNAIL
-// ─────────────────────────────────────────────
 model Thumbnail {
   id          String           @id @default(cuid())
   userId      String
@@ -274,25 +240,9 @@ model Thumbnail {
   @@map("thumbnails")
 }
 
-enum ThumbnailStyle {
-  YOUTUBE
-  INSTAGRAM
-  TIKTOK
-  TWITTER
-  BLOG
-  CUSTOM
-}
+enum ThumbnailStyle   { YOUTUBE INSTAGRAM TIKTOK TWITTER BLOG CUSTOM }
+enum GenerationStatus { PENDING PROCESSING COMPLETED FAILED }
 
-enum GenerationStatus {
-  PENDING
-  PROCESSING
-  COMPLETED
-  FAILED
-}
-
-// ─────────────────────────────────────────────
-// PHASE 2 – SEO
-// ─────────────────────────────────────────────
 model SEOAnalysis {
   id             String   @id @default(cuid())
   userId         String
@@ -316,9 +266,6 @@ model SEOAnalysis {
   @@map("seo_analyses")
 }
 
-// ─────────────────────────────────────────────
-// PHASE 2 – TEMPLATES
-// ─────────────────────────────────────────────
 model Template {
   id          String       @id @default(cuid())
   userId      String
@@ -339,17 +286,8 @@ model Template {
   @@map("templates")
 }
 
-enum TemplateType {
-  CAPTION
-  THUMBNAIL
-  POST
-  SEO
-  VIDEO_SCRIPT
-}
+enum TemplateType { CAPTION THUMBNAIL POST SEO VIDEO_SCRIPT }
 
-// ─────────────────────────────────────────────
-// PHASE 2 – COST TRACKER
-// ─────────────────────────────────────────────
 model CostEntry {
   id        String       @id @default(cuid())
   userId    String
@@ -370,31 +308,27 @@ model CostEntry {
 
 // ═════════════════════════════════════════════
 // PHASE 3 – SOCIAL ACCOUNTS
-// OAuth tokens for YouTube + Facebook
 // ═════════════════════════════════════════════
 model SocialAccount {
   id                String         @id @default(cuid())
   userId            String
   platform          SocialPlatform
-  platformAccountId String         // YouTube channel ID / FB page ID
+  platformAccountId String
   accountName       String
   accountHandle     String?
   avatarUrl         String?
   isActive          Boolean        @default(true)
 
-  // OAuth tokens (encrypted)
   encryptedAccessToken  String
   encryptedRefreshToken String?
   tokenExpiresAt        DateTime?
   scopes                String[]   @default([])
+  metadata              Json?
 
-  // Platform-specific metadata
-  metadata          Json?          // subscribers, likes, etc.
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
-
-  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user             User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   scheduledPosts   ScheduledPost[]
   postingJobs      PostingJob[]
   communityPosts   YoutubeCommunityPost[]
@@ -404,16 +338,11 @@ model SocialAccount {
   @@map("social_accounts")
 }
 
-enum SocialPlatform {
-  YOUTUBE
-  FACEBOOK
-  INSTAGRAM
-  TIKTOK
-}
+// Phase 5: expanded with INSTAGRAM, TIKTOK, TWITTER
+enum SocialPlatform { YOUTUBE FACEBOOK INSTAGRAM TIKTOK TWITTER }
 
 // ═════════════════════════════════════════════
 // PHASE 3 – SCHEDULED POSTS
-// Unified queue for all platforms
 // ═════════════════════════════════════════════
 model ScheduledPost {
   id              String         @id @default(cuid())
@@ -423,110 +352,114 @@ model ScheduledPost {
   postType        PostType
   status          PostStatus     @default(DRAFT)
 
-  // Content
   title           String?
   description     String?
   tags            String[]       @default([])
   hashtags        String[]       @default([])
 
-  // Media
   videoUrl        String?
   imageUrls       String[]       @default([])
   thumbnailUrl    String?
 
-  // YouTube-specific
-  ytCategory      String?        // YouTube category ID
-  ytPrivacy       String?        @default("public") // public|private|unlisted
-  ytIsShorts      Boolean        @default(false)
-  ytChapters      Json?          // [{title, startTime}]
-  ytMadeForKids   Boolean        @default(false)
-  ytNotifySubscribers Boolean    @default(true)
+  ytCategory          String?
+  ytPrivacy           String?  @default("public")
+  ytIsShorts          Boolean  @default(false)
+  ytChapters          Json?
+  ytMadeForKids       Boolean  @default(false)
+  ytNotifySubscribers Boolean  @default(true)
 
-  // Facebook-specific
   fbPageId        String?
-  fbCarouselItems Json?          // [{imageUrl, title, description, link}]
-  fbStoryDuration Int?           @default(86400) // seconds
-  fbBoostEnabled  Boolean        @default(false)
+  fbCarouselItems Json?
+  fbStoryDuration Int?     @default(86400)
+  fbBoostEnabled  Boolean  @default(false)
   fbTargeting     Json?
 
-  // Scheduling
+  // Instagram-specific
+  igMediaType     String?  // IMAGE | VIDEO | CAROUSEL | REELS | STORIES
+  igLocationId    String?
+  igUserTags      Json?
+
+  // TikTok-specific
+  ttPrivacyLevel  String?  // PUBLIC_TO_EVERYONE | MUTUAL_FOLLOW_FRIENDS | SELF_ONLY
+  ttDuetDisabled  Boolean  @default(false)
+  ttStitchDisabled Boolean @default(false)
+  ttCommentDisabled Boolean @default(false)
+
+  // Twitter/X-specific
+  twReplySettings String?  // everyone | mentionedUsers | following
+  twPollOptions   Json?
+  twPollDuration  Int?     // minutes
+
   scheduledAt     DateTime?
   publishedAt     DateTime?
-  timezone        String         @default("UTC")
+  timezone        String    @default("UTC")
 
-  // Results
-  platformPostId  String?        // ID returned by platform API
-  platformUrl     String?        // Direct URL to the post
+  platformPostId  String?
+  platformUrl     String?
   errorMessage    String?
-  retryCount      Int            @default(0)
-  maxRetries      Int            @default(3)
+  retryCount      Int      @default(0)
+  maxRetries      Int      @default(3)
+  nextRetryAt     DateTime?
 
-  // AI metadata
-  aiGenerated     Boolean        @default(false)
+  // Phase 5: BullMQ job reference
+  bullmqJobId     String?
+  bullmqQueueName String?
+
+  // Phase 5: bulk schedule parent
+  bulkScheduleId  String?
+
+  // Phase 5: cross-post group
+  crossPostGroupId String?
+
+  aiGenerated     Boolean  @default(false)
   aiPrompt        String?
 
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
   postingJobs   PostingJob[]
+  bulkSchedule  BulkSchedule? @relation(fields: [bulkScheduleId], references: [id])
 
   @@index([userId])
   @@index([status])
   @@index([scheduledAt])
   @@index([platform])
+  @@index([bulkScheduleId])
+  @@index([crossPostGroupId])
   @@map("scheduled_posts")
 }
 
 enum PostType {
-  // YouTube
-  YT_VIDEO
-  YT_SHORT
-  YT_COMMUNITY
-
-  // Facebook
-  FB_FEED
-  FB_REEL
-  FB_STORY
-  FB_CAROUSEL
-
-  // Generic
-  GENERIC_VIDEO
-  GENERIC_IMAGE
-  GENERIC_TEXT
+  YT_VIDEO YT_SHORT YT_COMMUNITY
+  FB_FEED FB_REEL FB_STORY FB_CAROUSEL
+  IG_IMAGE IG_VIDEO IG_REEL IG_STORY IG_CAROUSEL
+  TT_VIDEO TT_STORY
+  TW_TWEET TW_THREAD TW_POLL
+  GENERIC_VIDEO GENERIC_IMAGE GENERIC_TEXT
 }
 
 enum PostStatus {
-  DRAFT
-  SCHEDULED
-  QUEUED
-  PUBLISHING
-  PUBLISHED
-  FAILED
-  CANCELLED
-  PAUSED
+  DRAFT SCHEDULED QUEUED PUBLISHING PUBLISHED FAILED CANCELLED PAUSED
 }
 
 // ═════════════════════════════════════════════
 // PHASE 3 – POSTING JOBS
-// Execution log for auto-posting service
 // ═════════════════════════════════════════════
 model PostingJob {
-  id              String     @id @default(cuid())
+  id              String       @id @default(cuid())
   userId          String
   socialAccountId String
   scheduledPostId String?
   platform        SocialPlatform
   status          JobRunStatus @default(PENDING)
-
   attemptNumber   Int          @default(1)
   startedAt       DateTime?
   completedAt     DateTime?
   errorMessage    String?
   errorCode       String?
   responsePayload Json?
-
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
@@ -540,17 +473,8 @@ model PostingJob {
   @@map("posting_jobs")
 }
 
-enum JobRunStatus {
-  PENDING
-  RUNNING
-  SUCCESS
-  FAILED
-  RETRYING
-}
+enum JobRunStatus { PENDING RUNNING SUCCESS FAILED RETRYING }
 
-// ═════════════════════════════════════════════
-// PHASE 3 – YOUTUBE COMMUNITY POSTS
-// ═════════════════════════════════════════════
 model YoutubeCommunityPost {
   id              String         @id @default(cuid())
   userId          String
@@ -575,33 +499,26 @@ model YoutubeCommunityPost {
   @@map("youtube_community_posts")
 }
 
-
-// ═══════════════════════════════════════════════════════════════
-// PHASE 4 – AI AVATAR (HeyGen / Hedra)
-// ═══════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════
+// PHASE 4 MODELS (unchanged)
+// ═══════════════════════════════════════════
 model AvatarJob {
   id              String           @id @default(cuid())
   userId          String
   provider        AvatarProvider   @default(HEYGEN)
   status          GenerationStatus @default(PENDING)
   externalJobId   String?          @unique
-
-  // Input
   scriptText      String
   voiceId         String?
-  avatarId        String?          // provider avatar/character ID
-  avatarImageUrl  String?          // custom face image for Hedra
+  avatarId        String?
+  avatarImageUrl  String?
   language        String           @default("en")
   aspectRatio     String           @default("16:9")
-  background      String?          // bg URL or color
-
-  // Output
+  background      String?
   outputUrl       String?
   thumbnailUrl    String?
   durationSecs    Float?
   fileSizeBytes   BigInt?
-
-  // Meta
   errorMessage    String?
   costUsd         Float?
   pollingAttempts Int              @default(0)
@@ -617,34 +534,22 @@ model AvatarJob {
   @@map("avatar_jobs")
 }
 
-enum AvatarProvider {
-  HEYGEN
-  HEDRA
-}
+enum AvatarProvider { HEYGEN HEDRA }
 
-// ═══════════════════════════════════════════════════════════════
-// PHASE 4 – DUBBING & VOICE CLONING (ElevenLabs)
-// ═══════════════════════════════════════════════════════════════
 model DubbingJob {
   id              String           @id @default(cuid())
   userId          String
   status          GenerationStatus @default(PENDING)
   externalJobId   String?          @unique
-
-  // Input
   sourceVideoUrl  String?
   sourceAudioUrl  String?
   sourceLanguage  String           @default("en")
   targetLanguages String[]         @default([])
-  voiceCloneId    String?          // ElevenLabs cloned voice ID
+  voiceCloneId    String?
   enableLipSync   Boolean          @default(true)
   preserveMusic   Boolean          @default(true)
-
-  // Output
-  outputs         Json?            // [{language, audioUrl, videoUrl}]
+  outputs         Json?
   transcriptSrt   String?
-
-  // Meta
   errorMessage    String?
   costUsd         Float?
   startedAt       DateTime?
@@ -659,31 +564,22 @@ model DubbingJob {
   @@map("dubbing_jobs")
 }
 
-// ═══════════════════════════════════════════════════════════════
-// PHASE 4 – SUBTITLE BURNING
-// ═══════════════════════════════════════════════════════════════
 model SubtitleJob {
   id             String           @id @default(cuid())
   userId         String
   status         GenerationStatus @default(PENDING)
-
-  // Input
   videoUrl       String
   language       String           @default("en")
   style          SubtitleStyle    @default(MODERN)
-  position       String           @default("bottom") // top|middle|bottom
+  position       String           @default("bottom")
   fontSize       Int              @default(24)
   fontColor      String           @default("#FFFFFF")
   bgColor        String           @default("#000000CC")
-  maxWords       Int              @default(3) // words per line highlight
-
-  // Output
+  maxWords       Int              @default(3)
   outputVideoUrl String?
-  srtUrl         String?          // generated SRT file URL
-  vttUrl         String?          // generated VTT file URL
-  transcript     String?          // raw text
-
-  // Meta
+  srtUrl         String?
+  vttUrl         String?
+  transcript     String?
   errorMessage   String?
   costUsd        Float?
   startedAt      DateTime?
@@ -697,32 +593,23 @@ model SubtitleJob {
   @@map("subtitle_jobs")
 }
 
-enum SubtitleStyle {
-  MODERN     // word-by-word highlight (like CapCut)
-  CLASSIC    // traditional bottom caption
-  KARAOKE    // color fill animation
-  BOLD       // large centered text
-  MINIMAL    // small clean text
-}
+enum SubtitleStyle { MODERN CLASSIC KARAOKE BOLD MINIMAL }
 
-// ═══════════════════════════════════════════════════════════════
-// PHASE 4 – AFFILIATE LINKS
-// ═══════════════════════════════════════════════════════════════
 model AffiliateLink {
-  id              String   @id @default(cuid())
-  userId          String
-  name            String           // "Amazon Fire TV"
-  originalUrl     String           // raw affiliate URL
-  shortUrl        String?          // shortened URL
-  platform        String           @default("amazon") // amazon, shopee, lazada, custom
-  category        String?          // tech, fashion, food
-  commission      Float?           // % commission
-  isActive        Boolean          @default(true)
-  clickCount      Int              @default(0)
-  revenue         Float            @default(0)
-  keywords        String[]         @default([]) // trigger keywords for auto-insertion
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  originalUrl String
+  shortUrl    String?
+  platform    String   @default("amazon")
+  category    String?
+  commission  Float?
+  isActive    Boolean  @default(true)
+  clickCount  Int      @default(0)
+  revenue     Float    @default(0)
+  keywords    String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -731,25 +618,22 @@ model AffiliateLink {
   @@map("affiliate_links")
 }
 
-// ═══════════════════════════════════════════════════════════════
-// PHASE 4 – TIKTOK TRENDS
-// ═══════════════════════════════════════════════════════════════
 model TikTokTrend {
-  id            String   @id @default(cuid())
-  userId        String
-  type          TrendType
-  name          String           // sound name / hashtag
-  externalId    String?          // TikTok sound/hashtag ID
-  viewCount     BigInt?
-  videoCount    BigInt?
-  region        String           @default("US")
-  category      String?
-  trendScore    Float?           // 0-100 trending intensity
-  coverUrl      String?
-  audioUrl      String?          // for sounds
-  isBookmarked  Boolean          @default(false)
-  syncedAt      DateTime         @default(now())
-  createdAt     DateTime         @default(now())
+  id           String    @id @default(cuid())
+  userId       String
+  type         TrendType
+  name         String
+  externalId   String?
+  viewCount    BigInt?
+  videoCount   BigInt?
+  region       String    @default("US")
+  category     String?
+  trendScore   Float?
+  coverUrl     String?
+  audioUrl     String?
+  isBookmarked Boolean   @default(false)
+  syncedAt     DateTime  @default(now())
+  createdAt    DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -759,45 +643,29 @@ model TikTokTrend {
   @@map("tiktok_trends")
 }
 
-enum TrendType {
-  SOUND
-  HASHTAG
-  EFFECT
-  CHALLENGE
-}
+enum TrendType { SOUND HASHTAG EFFECT CHALLENGE }
 
-// ═══════════════════════════════════════════════════════════════
-// PHASE 4 – CONTENT REPURPOSING
-// ═══════════════════════════════════════════════════════════════
 model RepurposeJob {
-  id              String           @id @default(cuid())
-  userId          String
-  status          GenerationStatus @default(PENDING)
-
-  // Source
-  sourceVideoUrl  String
-  sourceDuration  Float?           // seconds
-  sourceTitle     String?
-
-  // Config
-  targetFormat    RepurposeFormat   @default(SHORT)
-  maxClips        Int              @default(3)
-  clipDuration    Int              @default(60)   // max seconds per clip
-  addCaptions     Boolean          @default(true)
-  addHook         Boolean          @default(true) // AI-generated opening hook
-  aspectRatio     String           @default("9:16")
-
-  // Output
-  clips           Json?            // [{url, title, startTime, endTime, hookText}]
-  outputCount     Int              @default(0)
-
-  // Meta
-  errorMessage    String?
-  costUsd         Float?
-  startedAt       DateTime?
-  completedAt     DateTime?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id             String          @id @default(cuid())
+  userId         String
+  status         GenerationStatus @default(PENDING)
+  sourceVideoUrl String
+  sourceDuration Float?
+  sourceTitle    String?
+  targetFormat   RepurposeFormat @default(SHORT)
+  maxClips       Int             @default(3)
+  clipDuration   Int             @default(60)
+  addCaptions    Boolean         @default(true)
+  addHook        Boolean         @default(true)
+  aspectRatio    String          @default("9:16")
+  clips          Json?
+  outputCount    Int             @default(0)
+  errorMessage   String?
+  costUsd        Float?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -806,10 +674,133 @@ model RepurposeJob {
   @@map("repurpose_jobs")
 }
 
-enum RepurposeFormat {
-  SHORT        // YouTube Shorts (≤60s, 9:16)
-  REEL         // IG/FB Reels (≤90s, 9:16)
-  TIKTOK       // TikTok (≤3min, 9:16)
-  CLIP         // Highlight clips (any length)
-  STORY        // 15s story segments
+enum RepurposeFormat { SHORT REEL TIKTOK CLIP STORY }
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 5 – BULLMQ QUEUE JOBS
+// Tracks every job submitted to BullMQ for audit & status lookup
+// ═══════════════════════════════════════════════════════════════
+model QueueJob {
+  id              String        @id @default(cuid())
+  userId          String
+  bullmqJobId     String        @unique  // BullMQ internal job ID
+  queueName       String        // "posts" | "notifications" | "retry"
+  jobName         String        // e.g. "publish-post"
+  payload         Json          // full job data snapshot
+  status          QueueJobStatus @default(WAITING)
+  priority        Int           @default(0)
+  delay           Int           @default(0)   // ms
+  attempts        Int           @default(0)
+  maxAttempts     Int           @default(3)
+  failedReason    String?
+  result          Json?
+  processedAt     DateTime?
+  finishedAt      DateTime?
+  scheduledPostId String?       // link back to ScheduledPost
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([bullmqJobId])
+  @@index([queueName])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("queue_jobs")
+}
+
+enum QueueJobStatus {
+  WAITING      // in queue, not yet picked up
+  ACTIVE       // worker is processing
+  COMPLETED    // success
+  FAILED       // all retries exhausted
+  DELAYED      // scheduled for future
+  PAUSED       // queue is paused
+  CANCELLED    // manually removed
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 5 – BULK SCHEDULE
+// One bulk operation → many ScheduledPosts
+// ═══════════════════════════════════════════════════════════════
+model BulkSchedule {
+  id              String     @id @default(cuid())
+  userId          String
+  name            String     // e.g. "Week 23 Campaign"
+  description     String?
+  status          BulkStatus @default(DRAFT)
+
+  // Timing config
+  startAt         DateTime?
+  intervalMinutes Int        @default(60)   // spacing between posts
+  timezone        String     @default("UTC")
+
+  // Platforms to post to (cross-post config)
+  platforms       String[]   @default([])  // ["YOUTUBE","FACEBOOK","INSTAGRAM"]
+  crossPost       Boolean    @default(false)
+  adaptContent    Boolean    @default(true) // AI adapts content per-platform
+
+  // Stats
+  totalPosts      Int        @default(0)
+  publishedCount  Int        @default(0)
+  failedCount     Int        @default(0)
+  pendingCount    Int        @default(0)
+
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduledPosts ScheduledPost[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("bulk_schedules")
+}
+
+enum BulkStatus { DRAFT ACTIVE PAUSED COMPLETED CANCELLED }
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE 5 – NOTIFICATIONS
+// In-app + email notifications for posting events
+// ═══════════════════════════════════════════════════════════════
+model Notification {
+  id              String           @id @default(cuid())
+  userId          String
+  type            NotificationType
+  title           String
+  message         String
+  isRead          Boolean          @default(false)
+  isEmailSent     Boolean          @default(false)
+
+  // Optional references
+  scheduledPostId String?
+  platformPostId  String?
+  platformUrl     String?
+  platform        String?
+
+  metadata        Json?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+enum NotificationType {
+  POST_PUBLISHED      // success
+  POST_FAILED         // failure
+  POST_RETRY          // retrying
+  POST_SCHEDULED      // newly scheduled
+  POST_CANCELLED      // cancelled by user
+  QUEUE_STALLED       // BullMQ queue stopped processing
+  TOKEN_EXPIRING      // OAuth token about to expire
+  TOKEN_EXPIRED       // OAuth token expired
+  BULK_COMPLETED      // bulk schedule finished
+  BULK_FAILED         // bulk schedule has failures
+  SYSTEM              // generic system notice
 }

@@ -1,142 +1,75 @@
 "use client";
 
-import Link from "next/link";
+import Link          from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton, useUser } from "@clerk/nextjs";
 import {
-  LayoutDashboard,
-  Video,
-  Image,
-  Library,
-  Settings,
-  Sparkles,
-  ChevronLeft,
-  ChevronRight,
-  Key,
-  History,
-  Zap,
-  MessageSquare,
-  ImageIcon,
-  Search,
-  LayoutTemplate,
-  DollarSign,
-  Youtube,
-  Facebook,
-  Calendar,
-  Link2,
+  LayoutDashboard, Video, Image, Library, Settings, Sparkles,
+  ChevronLeft, ChevronRight, Key, History, Zap, MessageSquare,
+  ImageIcon, Search, LayoutTemplate, DollarSign, Youtube,
+  Facebook, Calendar, Link2, Instagram, Twitter,
+  Layers, CalendarDays, Bell, GitMerge,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { useSidebarStore } from "@/store/sidebar-store";
+import { cn }         from "@/lib/utils";
+import { Button }     from "@/components/ui/button";
+import { Badge }      from "@/components/ui/badge";
+import { Separator }  from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Separator } from "@/components/ui/separator";
+import { useSidebarStore }     from "@/store/sidebar-store";
+import { useNotificationStore } from "@/store/schedule-store";
 
 const navSections = [
   {
     label: "Main",
     items: [
-      {
-        label: "Dashboard",
-        href: "/dashboard",
-        icon: LayoutDashboard,
-      },
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     ],
   },
   {
     label: "AI Tools",
     items: [
-      {
-        label: "Chat Hub",
-        href: "/dashboard/chat",
-        icon: MessageSquare,
-        badge: "NEW",
-        badgeColor: "bg-blue-500/20 text-blue-400 border-blue-500/30",
-      },
-      {
-        label: "Higgsfield AI",
-        href: "/dashboard/higgsfield",
-        icon: Zap,
-        badge: "VIDEO",
-        badgeColor: "bg-orange-500/20 text-orange-400 border-orange-500/30",
+      { label: "Chat Hub",     href: "/dashboard/chat",       icon: MessageSquare, badge: "AI",  badgeColor: "bg-blue-500/20 text-blue-400 border-blue-500/30" },
+      { label: "Higgsfield",   href: "/dashboard/higgsfield", icon: Zap,           badge: "VIDEO", badgeColor: "bg-orange-500/20 text-orange-400 border-orange-500/30",
         children: [
-          { label: "Text to Video", href: "/dashboard/higgsfield/text-to-video", icon: Video },
-          { label: "Image to Video", href: "/dashboard/higgsfield/image-to-video", icon: Image },
-          { label: "History", href: "/dashboard/higgsfield/history", icon: History },
+          { label: "Text to Video",  href: "/dashboard/higgsfield/text-to-video",  icon: Video   },
+          { label: "Image to Video", href: "/dashboard/higgsfield/image-to-video", icon: Image   },
+          { label: "History",        href: "/dashboard/higgsfield/history",         icon: History },
         ],
       },
-      {
-        label: "Thumbnails",
-        href: "/dashboard/thumbnails",
-        icon: ImageIcon,
-        badge: "NEW",
-        badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30",
-      },
-      {
-        label: "SEO Suite",
-        href: "/dashboard/seo",
-        icon: Search,
-        badge: "NEW",
-        badgeColor: "bg-green-500/20 text-green-400 border-green-500/30",
-      },
+      { label: "Thumbnails",   href: "/dashboard/thumbnails", icon: ImageIcon, badge: "AI", badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30" },
+      { label: "SEO Suite",    href: "/dashboard/seo",        icon: Search,    badge: "AI", badgeColor: "bg-green-500/20 text-green-400 border-green-500/30"  },
     ],
   },
   {
     label: "Content",
     items: [
-      {
-        label: "Templates",
-        href: "/dashboard/templates",
-        icon: LayoutTemplate,
-      },
-      {
-        label: "Media Library",
-        href: "/dashboard/media",
-        icon: Library,
-      },
+      { label: "Templates",     href: "/dashboard/templates", icon: LayoutTemplate },
+      { label: "Media Library", href: "/dashboard/media",     icon: Library        },
     ],
   },
   {
     label: "Social Media",
     items: [
-      {
-        label: "Social Accounts",
-        href: "/dashboard/social/accounts",
-        icon: Link2,
-        badge: "NEW",
-        badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30",
-      },
-      {
-        label: "YouTube",
-        href: "/dashboard/social/youtube",
-        icon: Youtube,
-        badgeColor: "bg-red-500/20 text-red-400 border-red-500/30",
-      },
-      {
-        label: "Facebook",
-        href: "/dashboard/social/facebook",
-        icon: Facebook,
-        badgeColor: "bg-blue-500/20 text-blue-400 border-blue-500/30",
-      },
-      {
-        label: "Scheduler",
-        href: "/dashboard/social/scheduler",
-        icon: Calendar,
-      },
+      { label: "Accounts",  href: "/dashboard/social/accounts",   icon: Link2,     badge: "NEW", badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30" },
+      { label: "YouTube",   href: "/dashboard/social/youtube",    icon: Youtube   },
+      { label: "Facebook",  href: "/dashboard/social/facebook",   icon: Facebook  },
+      { label: "Scheduler", href: "/dashboard/social/scheduler",  icon: Calendar  },
+    ],
+  },
+  {
+    label: "Schedule (Phase 5)",
+    items: [
+      { label: "Calendar",        href: "/dashboard/schedule/calendar",   icon: CalendarDays, badge: "NEW", badgeColor: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" },
+      { label: "Bulk Schedule",   href: "/dashboard/schedule/bulk",       icon: Layers,       badge: "NEW", badgeColor: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30"         },
+      { label: "Cross Post",      href: "/dashboard/schedule/cross-post", icon: GitMerge,     badge: "NEW", badgeColor: "bg-pink-500/20 text-pink-400 border-pink-500/30"         },
+      { label: "Queue Monitor",   href: "/dashboard/schedule/queue",      icon: History                                                                                           },
     ],
   },
   {
     label: "Account",
     items: [
-      {
-        label: "Cost Tracker",
-        href: "/dashboard/costs",
-        icon: DollarSign,
-      },
-      {
-        label: "Settings",
-        href: "/dashboard/settings",
-        icon: Settings,
+      { label: "Cost Tracker", href: "/dashboard/costs",    icon: DollarSign },
+      { label: "Settings",     href: "/dashboard/settings", icon: Settings,
         children: [
           { label: "API Keys", href: "/dashboard/settings/api-keys", icon: Key },
         ],
@@ -147,19 +80,19 @@ const navSections = [
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { user } = useUser();
+  const { user }   = useUser();
   const { isCollapsed, toggle } = useSidebarStore();
+  const unreadCount = useNotificationStore((s) => s.unreadCount);
 
-  const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const isActive = (href: string) =>
+    pathname === href || pathname.startsWith(href + "/");
 
   return (
     <TooltipProvider delayDuration={0}>
-      <aside
-        className={cn(
-          "flex flex-col h-screen bg-card border-r border-border transition-all duration-300 sticky top-0",
-          isCollapsed ? "w-16" : "w-64"
-        )}
-      >
+      <aside className={cn(
+        "flex flex-col h-screen bg-card border-r border-border transition-all duration-300 sticky top-0",
+        isCollapsed ? "w-16" : "w-64"
+      )}>
         {/* Logo */}
         <div className={cn(
           "flex items-center h-14 px-4 border-b border-border shrink-0",
@@ -182,8 +115,7 @@ export function Sidebar() {
           )}
           {!isCollapsed && (
             <Button
-              variant="ghost"
-              size="icon"
+              variant="ghost" size="icon"
               className="h-7 w-7 text-muted-foreground hover:text-foreground"
               onClick={toggle}
             >
@@ -194,22 +126,19 @@ export function Sidebar() {
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto scrollbar-thin py-3 px-2">
-          {navSections.map((section, sectionIdx) => (
-            <div key={section.label} className={cn(sectionIdx > 0 && "mt-4")}>
-              {/* Section label */}
+          {navSections.map((section, sIdx) => (
+            <div key={section.label} className={cn(sIdx > 0 && "mt-4")}>
               {!isCollapsed && (
-                <p className="px-3 mb-1.5 text-[10px] uppercase tracking-wider font-semibold text-muted-foreground/60">
+                <p className="px-3 mb-1.5 text-[10px] uppercase tracking-wider font-semibold text-muted-foreground/50">
                   {section.label}
                 </p>
               )}
-              {isCollapsed && sectionIdx > 0 && (
-                <Separator className="my-2 mx-2" />
-              )}
+              {isCollapsed && sIdx > 0 && <Separator className="my-2 mx-2" />}
 
               <div className="space-y-0.5">
                 {section.items.map((item) => {
                   const active = isActive(item.href);
-                  const Icon = item.icon;
+                  const Icon   = item.icon;
 
                   return (
                     <div key={item.href}>
@@ -237,9 +166,7 @@ export function Sidebar() {
                           </Link>
                         </TooltipTrigger>
                         {isCollapsed && (
-                          <TooltipContent side="right">
-                            {item.label}
-                          </TooltipContent>
+                          <TooltipContent side="right">{item.label}</TooltipContent>
                         )}
                       </Tooltip>
 
@@ -247,7 +174,7 @@ export function Sidebar() {
                       {!isCollapsed && item.children && active && (
                         <div className="ml-4 mt-0.5 space-y-0.5 border-l border-border pl-3">
                           {item.children.map((child) => {
-                            const ChildIcon = child.icon;
+                            const ChildIcon   = child.icon;
                             const childActive = pathname === child.href;
                             return (
                               <Link
@@ -280,11 +207,7 @@ export function Sidebar() {
         )}>
           <UserButton
             afterSignOutUrl="/"
-            appearance={{
-              elements: {
-                avatarBox: "w-8 h-8",
-              },
-            }}
+            appearance={{ elements: { avatarBox: "w-8 h-8" } }}
           />
           {!isCollapsed && (
             <div className="flex-1 min-w-0">
@@ -298,12 +221,11 @@ export function Sidebar() {
           )}
         </div>
 
-        {/* Collapse button when collapsed */}
+        {/* Collapse toggle when collapsed */}
         {isCollapsed && (
           <div className="p-2 border-t border-border shrink-0">
             <Button
-              variant="ghost"
-              size="icon"
+              variant="ghost" size="icon"
               className="w-full h-8 text-muted-foreground hover:text-foreground"
               onClick={toggle}
             >

@@ -1,74 +1,122 @@
 /**
- * Auto Posting Service – Scheduler & Job Runner
+ * Auto Posting Scheduler – Phase 5 Edition
+ *
+ * This replaces the Phase 3 cron-based scheduler.
  *
  * Architecture:
- *   - /api/cron/process-queue  (called by Vercel Cron or external cron every minute)
- *   - Picks ScheduledPosts where scheduledAt <= now AND status = SCHEDULED
- *   - Enqueues them → QUEUED, then dispatches publishPost()
- *   - publishPost() delegates to YouTube or Facebook client
- *   - Writes PostingJob record for audit trail
- *   - On success → ScheduledPost.status = PUBLISHED
- *   - On failure → retry up to maxRetries, then FAILED
+ *  OLD: Cron (every 1 min) → picks due posts → publishPost() inline
+ *  NEW: Cron (every 1 min) → picks due posts → enqueuePost() → BullMQ Worker
+ *
+ * The BullMQ worker (workers/index.ts) handles the actual publishing,
+ * retries, and notifications, keeping the cron route lightweight.
+ *
+ * Legacy processQueue() is kept for backward compatibility and as
+ * a fallback when Redis is unavailable.
  */
 
-import { prisma }              from "@/lib/prisma";
-import { uploadVideoFromUrl,
-         setVideoThumbnailFromUrl,
-         publishCommunityPost }   from "@/lib/youtube/client";
-import { publishFeedPost,
-         uploadReel,
-         publishStory,
-         publishCarousel }        from "@/lib/facebook/client";
-import type { ScheduledPost, PostingJob } from "@prisma/client";
+import { prisma }      from "@/lib/prisma";
+import { enqueuePost } from "@/lib/queue/queues";
+import type { ScheduledPost } from "@prisma/client";
 
-// ─── Process queue (called by cron) ──────────────────────────────────────────
+// ─── Enqueue due posts (called by cron every minute) ─────────────────────────
 
 export async function processQueue(): Promise<{
   processed: number;
-  succeeded: number;
-  failed:    number;
+  enqueued:  number;
+  skipped:   number;
+  error?:    string;
 }> {
-  // Pick posts that are due
+  // Pick posts that are due and not already in queue
   const due = await prisma.scheduledPost.findMany({
     where: {
       status:      "SCHEDULED",
       scheduledAt: { lte: new Date() },
     },
-    include: { socialAccount: true },
-    take: 20, // batch size per cron tick
+    include: { socialAccount: { select: { isActive: true } } },
+    take: 50,
   });
 
-  if (!due.length) return { processed: 0, succeeded: 0, failed: 0 };
+  if (!due.length) return { processed: 0, enqueued: 0, skipped: 0 };
 
-  // Mark as QUEUED atomically
+  let enqueued = 0;
+  let skipped  = 0;
+
+  // Mark as QUEUED atomically first (prevents double-enqueue)
   await prisma.scheduledPost.updateMany({
     where: { id: { in: due.map((p) => p.id) } },
     data:  { status: "QUEUED" },
   });
 
-  let succeeded = 0;
-  let failed    = 0;
+  for (const post of due) {
+    // Skip if social account is inactive or token likely expired
+    if (!post.socialAccount.isActive) {
+      await prisma.scheduledPost.update({
+        where: { id: post.id },
+        data:  {
+          status:       "PAUSED",
+          errorMessage: "Social account is inactive",
+        },
+      });
+      skipped++;
+      continue;
+    }
 
-  // Process in parallel (max 5 concurrent)
-  const chunks = chunk(due, 5);
-  for (const batch of chunks) {
-    await Promise.all(batch.map(async (post) => {
-      try {
-        await publishPost(post);
-        succeeded++;
-      } catch {
-        failed++;
-      }
-    }));
+    try {
+      // Enqueue to BullMQ
+      const bullJob = await enqueuePost(
+        {
+          scheduledPostId: post.id,
+          userId:          post.userId,
+          platform:        post.platform,
+          attempt:         1,
+          maxAttempts:     post.maxRetries,
+        },
+        0,        // no delay (already due)
+        getPriority(post)
+      );
+
+      // Track QueueJob in Postgres
+      await prisma.queueJob.create({
+        data: {
+          userId:          post.userId,
+          bullmqJobId:     bullJob.id!,
+          queueName:       "nexusai:posts",
+          jobName:         "publish-post",
+          payload:         { scheduledPostId: post.id, platform: post.platform },
+          status:          "WAITING",
+          scheduledPostId: post.id,
+        },
+      });
+
+      // Store the BullMQ job ID on the post for reference
+      await prisma.scheduledPost.update({
+        where: { id: post.id },
+        data:  { bullmqJobId: bullJob.id, bullmqQueueName: "nexusai:posts" },
+      });
+
+      enqueued++;
+    } catch (err) {
+      console.error(`[Scheduler] Failed to enqueue post ${post.id}:`, err);
+
+      // Revert to SCHEDULED so it gets picked up next tick
+      await prisma.scheduledPost.update({
+        where: { id: post.id },
+        data:  { status: "SCHEDULED" },
+      });
+
+      skipped++;
+    }
   }
 
-  return { processed: due.length, succeeded, failed };
+  return { processed: due.length, enqueued, skipped };
 }
 
-// ─── Publish a single post ────────────────────────────────────────────────────
+// ─── Direct publish (fallback when Redis is unavailable) ─────────────────────
 
-export async function publishPost(post: ScheduledPost): Promise<void> {
-  const job = await prisma.postingJob.create({
+export async function publishPostDirect(post: ScheduledPost): Promise<void> {
+  const { dispatchPost } = await import("@/lib/posting/platforms/index");
+
+  const postingJob = await prisma.postingJob.create({
     data: {
       userId:          post.userId,
       socialAccountId: post.socialAccountId,
@@ -80,164 +128,134 @@ export async function publishPost(post: ScheduledPost): Promise<void> {
     },
   });
 
-  // Mark post as PUBLISHING
   await prisma.scheduledPost.update({
     where: { id: post.id },
     data:  { status: "PUBLISHING" },
   });
 
   try {
-    let platformPostId: string | undefined;
-    let platformUrl:    string | undefined;
+    const result = await dispatchPost(post);
 
-    // ── YouTube ──────────────────────────────────────────────────────────────
-    if (post.platform === "YOUTUBE") {
-      if (post.postType === "YT_COMMUNITY") {
-        const res = await publishCommunityPost(post.socialAccountId, {
-          text:      post.description ?? post.title ?? "",
-          imageUrl:  post.imageUrls[0] ?? undefined,
-        });
-        platformPostId = res.activityId;
-      } else {
-        // YT_VIDEO or YT_SHORT
-        if (!post.videoUrl) throw new Error("No videoUrl for YouTube upload");
-
-        const metadata = {
-          title:             post.title ?? "Untitled",
-          description:       post.description ?? "",
-          tags:              post.tags,
-          categoryId:        post.ytCategory ?? "22",
-          privacyStatus:     (post.ytPrivacy ?? "public") as "public" | "private" | "unlisted",
-          madeForKids:       post.ytMadeForKids,
-          notifySubscribers: post.ytNotifySubscribers,
-          chapters:          post.ytChapters
-            ? (post.ytChapters as { title: string; startTime: number }[])
-            : undefined,
-        };
-
-        const result = await uploadVideoFromUrl(
-          post.socialAccountId,
-          post.videoUrl,
-          "video/mp4",
-          metadata
-        );
-        platformPostId = result.videoId;
-        platformUrl    = result.videoUrl;
-
-        // Set thumbnail if provided
-        if (post.thumbnailUrl) {
-          await setVideoThumbnailFromUrl(
-            post.socialAccountId,
-            result.videoId,
-            post.thumbnailUrl
-          ).catch(() => {}); // non-fatal
-        }
-      }
-    }
-
-    // ── Facebook ─────────────────────────────────────────────────────────────
-    if (post.platform === "FACEBOOK") {
-      if (!post.fbPageId) throw new Error("No Facebook page ID on post");
-
-      if (post.postType === "FB_FEED") {
-        const res = await publishFeedPost(post.socialAccountId, post.fbPageId, {
-          message:    post.description ?? "",
-          imageUrls:  post.imageUrls,
-          publishNow: true,
-        });
-        platformPostId = res.postId;
-        platformUrl    = res.postUrl;
-
-      } else if (post.postType === "FB_REEL") {
-        if (!post.videoUrl) throw new Error("No videoUrl for FB Reel");
-        const res = await uploadReel(post.socialAccountId, post.fbPageId, {
-          videoUrl:    post.videoUrl,
-          description: post.description ?? "",
-          publishNow:  true,
-        });
-        platformPostId = res.postId;
-        platformUrl    = res.postUrl;
-
-      } else if (post.postType === "FB_STORY") {
-        const mediaUrl = post.videoUrl ?? post.imageUrls[0];
-        if (!mediaUrl) throw new Error("No media for FB Story");
-        const res = await publishStory(post.socialAccountId, post.fbPageId, {
-          mediaUrl,
-          mediaType: post.videoUrl ? "video" : "image",
-        });
-        platformPostId = res.postId;
-
-      } else if (post.postType === "FB_CAROUSEL") {
-        const items = (post.fbCarouselItems as CarouselItemRaw[] | null) ?? [];
-        const res = await publishCarousel(post.socialAccountId, post.fbPageId, {
-          message:    post.description ?? "",
-          items,
-          publishNow: true,
-        });
-        platformPostId = res.postId;
-        platformUrl    = res.postUrl;
-      }
-    }
-
-    // ── Mark success ─────────────────────────────────────────────────────────
     await prisma.$transaction([
       prisma.scheduledPost.update({
         where: { id: post.id },
-        data:  {
-          status:        "PUBLISHED",
-          publishedAt:   new Date(),
-          platformPostId,
-          platformUrl,
+        data: {
+          status:         "PUBLISHED",
+          publishedAt:    new Date(),
+          platformPostId: result.platformPostId,
+          platformUrl:    result.platformUrl,
+          errorMessage:   null,
         },
       }),
       prisma.postingJob.update({
-        where: { id: job.id },
-        data:  {
-          status:      "SUCCESS",
-          completedAt: new Date(),
-          responsePayload: { platformPostId, platformUrl },
+        where: { id: postingJob.id },
+        data: {
+          status:          "SUCCESS",
+          completedAt:     new Date(),
+          responsePayload: result,
         },
       }),
     ]);
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : String(err);
+    const errMsg   = err instanceof Error ? err.message : String(err);
     const newRetry = post.retryCount + 1;
     const isFinal  = newRetry >= post.maxRetries;
 
     await prisma.$transaction([
       prisma.scheduledPost.update({
         where: { id: post.id },
-        data:  {
-          status:       isFinal ? "FAILED" : "SCHEDULED", // re-queue if retries remain
+        data: {
+          status:       isFinal ? "FAILED" : "SCHEDULED",
           errorMessage: errMsg,
           retryCount:   newRetry,
-          // push back by 5 min per retry
           scheduledAt:  isFinal ? post.scheduledAt : new Date(Date.now() + 5 * 60_000),
         },
       }),
       prisma.postingJob.update({
-        where: { id: job.id },
-        data:  {
+        where: { id: postingJob.id },
+        data: {
           status:       isFinal ? "FAILED" : "RETRYING",
           completedAt:  new Date(),
           errorMessage: errMsg,
         },
       }),
     ]);
+
+    throw err;
   }
 }
 
-// ─── Utility ──────────────────────────────────────────────────────────────────
+// ─── Schedule a future post in BullMQ ────────────────────────────────────────
 
-function chunk<T>(arr: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
+export async function schedulePost(
+  scheduledPostId: string,
+  userId:          string,
+  platform:        string,
+  scheduledAt:     Date,
+  maxAttempts = 3
+): Promise<string | undefined> {
+  const delay = Math.max(0, scheduledAt.getTime() - Date.now());
+
+  try {
+    const bullJob = await enqueuePost(
+      { scheduledPostId, userId, platform, attempt: 1, maxAttempts },
+      delay
+    );
+
+    await prisma.scheduledPost.update({
+      where: { id: scheduledPostId },
+      data:  { bullmqJobId: bullJob.id, bullmqQueueName: "nexusai:posts" },
+    });
+
+    await prisma.queueJob.create({
+      data: {
+        userId,
+        bullmqJobId:     bullJob.id!,
+        queueName:       "nexusai:posts",
+        jobName:         "publish-post",
+        payload:         { scheduledPostId, platform },
+        status:          delay > 0 ? "DELAYED" : "WAITING",
+        delay:           delay,
+        scheduledPostId,
+      },
+    });
+
+    return bullJob.id ?? undefined;
+  } catch (err) {
+    console.error("[schedulePost] Failed:", err);
+    return undefined;
+  }
 }
 
-interface CarouselItemRaw {
-  imageUrl:     string;
-  title?:       string;
-  description?: string;
-  link?:        string;
+// ─── Cancel a scheduled BullMQ job ───────────────────────────────────────────
+
+export async function cancelScheduledPost(scheduledPostId: string): Promise<void> {
+  const post = await prisma.scheduledPost.findUnique({
+    where: { id: scheduledPostId },
+  });
+
+  if (!post?.bullmqJobId || !post?.bullmqQueueName) return;
+
+  try {
+    const { cancelJob } = await import("@/lib/queue/queues");
+    await cancelJob(post.bullmqQueueName, post.bullmqJobId);
+  } catch {
+    // Job may have already been processed
+  }
+
+  await prisma.queueJob.updateMany({
+    where: { scheduledPostId },
+    data:  { status: "CANCELLED" },
+  });
+}
+
+// ─── Priority helper ──────────────────────────────────────────────────────────
+
+function getPriority(post: ScheduledPost): number {
+  // Higher priority for overdue posts
+  if (!post.scheduledAt) return 0;
+  const overdueMins = (Date.now() - post.scheduledAt.getTime()) / 60_000;
+  if (overdueMins > 60) return 10;  // high priority
+  if (overdueMins > 15) return 5;
+  return 0;
 }
