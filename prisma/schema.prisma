@@ -1,5 +1,5 @@
-// NexusAI - Prisma Schema
-// Phase 1 + Phase 2
+// NexusAI – Prisma Schema
+// Phase 1 + Phase 2 + Phase 3
 
 generator client {
   provider = "prisma-client-js"
@@ -10,9 +10,9 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// =============================================
+// ─────────────────────────────────────────────
 // USER
-// =============================================
+// ─────────────────────────────────────────────
 model User {
   id        String   @id @default(cuid())
   clerkId   String   @unique
@@ -22,22 +22,28 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Phase 1
   apiKeys        ApiKey[]
   higgsfieldJobs HiggsfieldJob[]
   mediaFiles     MediaFile[]
   userSettings   UserSettings?
-  chatSessions   ChatSession[]
-  thumbnails     Thumbnail[]
-  seoAnalyses    SEOAnalysis[]
-  templates      Template[]
-  costEntries    CostEntry[]
+
+  // Phase 2
+  chatSessions ChatSession[]
+  thumbnails   Thumbnail[]
+  seoAnalyses  SEOAnalysis[]
+  templates    Template[]
+  costEntries  CostEntry[]
+
+  // Phase 3
+  socialAccounts   SocialAccount[]
+  scheduledPosts   ScheduledPost[]
+  postingJobs      PostingJob[]
+  youtubeCommunity YoutubeCommunityPost[]
 
   @@map("users")
 }
 
-// =============================================
-// USER SETTINGS
-// =============================================
 model UserSettings {
   id          String   @id @default(cuid())
   userId      String   @unique
@@ -52,9 +58,9 @@ model UserSettings {
   @@map("user_settings")
 }
 
-// =============================================
-// API KEYS (Encrypted)
-// =============================================
+// ─────────────────────────────────────────────
+// API KEYS (encrypted, Phase 1)
+// ─────────────────────────────────────────────
 model ApiKey {
   id           String      @id @default(cuid())
   userId       String
@@ -84,9 +90,9 @@ enum ApiProvider {
   RUNWAY
 }
 
-// =============================================
-// HIGGSFIELD JOBS (Phase 1)
-// =============================================
+// ─────────────────────────────────────────────
+// HIGGSFIELD (Phase 1)
+// ─────────────────────────────────────────────
 model HiggsfieldJob {
   id              String              @id @default(cuid())
   userId          String
@@ -137,9 +143,9 @@ enum HiggsfieldJobStatus {
   CANCELLED
 }
 
-// =============================================
+// ─────────────────────────────────────────────
 // MEDIA FILES (Phase 1)
-// =============================================
+// ─────────────────────────────────────────────
 model MediaFile {
   id              String    @id @default(cuid())
   userId          String
@@ -177,10 +183,9 @@ enum MediaType {
   DOCUMENT
 }
 
-// =============================================
-// PHASE 2: CHAT SESSIONS & MESSAGES
-// Unified Chat Hub supporting multiple AI providers
-// =============================================
+// ─────────────────────────────────────────────
+// PHASE 2 – CHAT
+// ─────────────────────────────────────────────
 model ChatSession {
   id        String       @id @default(cuid())
   userId    String
@@ -201,7 +206,7 @@ model ChatSession {
 }
 
 model ChatMessage {
-  id            String      @id @default(cuid())
+  id            String       @id @default(cuid())
   sessionId     String
   role          MessageRole
   content       String
@@ -211,12 +216,11 @@ model ChatMessage {
   costUsd       Float?
   attachmentUrl String?
   metadata      Json?
-  createdAt     DateTime    @default(now())
+  createdAt     DateTime     @default(now())
 
   session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId])
-  @@index([createdAt])
   @@map("chat_messages")
 }
 
@@ -234,31 +238,29 @@ enum MessageRole {
   SYSTEM
 }
 
-// =============================================
-// PHASE 2: THUMBNAILS
-// AI Thumbnail Generator
-// =============================================
+// ─────────────────────────────────────────────
+// PHASE 2 – THUMBNAIL
+// ─────────────────────────────────────────────
 model Thumbnail {
-  id          String          @id @default(cuid())
+  id          String           @id @default(cuid())
   userId      String
   title       String
   prompt      String
-  style       ThumbnailStyle  @default(YOUTUBE)
+  style       ThumbnailStyle   @default(YOUTUBE)
   status      GenerationStatus @default(PENDING)
-  variants    Json?           // Array of { url, selected, label }
+  variants    Json?
   selectedUrl String?
   editedUrl   String?
-  width       Int             @default(1280)
-  height      Int             @default(720)
+  width       Int              @default(1280)
+  height      Int              @default(720)
   errorMsg    String?
   costUsd     Float?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([createdAt(sort: Desc)])
   @@map("thumbnails")
 }
 
@@ -278,47 +280,44 @@ enum GenerationStatus {
   FAILED
 }
 
-// =============================================
-// PHASE 2: SEO ANALYSIS
-// AI SEO Suite
-// =============================================
+// ─────────────────────────────────────────────
+// PHASE 2 – SEO
+// ─────────────────────────────────────────────
 model SEOAnalysis {
-  id              String   @id @default(cuid())
-  userId          String
-  inputText       String   // The content/topic to analyze
-  platform        String   @default("youtube") // youtube, instagram, tiktok, blog
-  titles          Json?    // Array of generated titles
-  descriptions    Json?    // Array of generated descriptions
-  hashtags        Json?    // Array of hashtags
-  keywords        Json?    // Array of keywords
-  clickbaitScore  Float?   // 0-100
-  seoScore        Float?   // 0-100
-  suggestions     Json?    // Improvement tips
-  metadata        Json?
-  costUsd         Float?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id             String   @id @default(cuid())
+  userId         String
+  inputText      String
+  platform       String   @default("youtube")
+  titles         Json?
+  descriptions   Json?
+  hashtags       Json?
+  keywords       Json?
+  clickbaitScore Float?
+  seoScore       Float?
+  suggestions    Json?
+  metadata       Json?
+  costUsd        Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([createdAt(sort: Desc)])
   @@map("seo_analyses")
 }
 
-// =============================================
-// PHASE 2: TEMPLATES
-// Template System for Captions, Thumbnails, Posts
-// =============================================
+// ─────────────────────────────────────────────
+// PHASE 2 – TEMPLATES
+// ─────────────────────────────────────────────
 model Template {
   id          String       @id @default(cuid())
   userId      String
   name        String
   description String?
   type        TemplateType
-  category    String?      // e.g., "travel", "tech", "food"
-  content     Json         // Template content/structure
-  variables   Json?        // Customizable variables
+  category    String?
+  content     Json
+  variables   Json?
   isPublic    Boolean      @default(false)
   usageCount  Int          @default(0)
   createdAt   DateTime     @default(now())
@@ -327,8 +326,6 @@ model Template {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([type])
-  @@index([createdAt(sort: Desc)])
   @@map("templates")
 }
 
@@ -340,15 +337,14 @@ enum TemplateType {
   VIDEO_SCRIPT
 }
 
-// =============================================
-// PHASE 2: COST TRACKER
-// Track AI usage costs across all providers
-// =============================================
+// ─────────────────────────────────────────────
+// PHASE 2 – COST TRACKER
+// ─────────────────────────────────────────────
 model CostEntry {
   id        String       @id @default(cuid())
   userId    String
   provider  ChatProvider
-  service   String       // "chat", "thumbnail", "seo", "video", etc.
+  service   String
   model     String?
   tokens    Int?
   costUsd   Float        @default(0)
@@ -358,7 +354,213 @@ model CostEntry {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([provider])
   @@index([createdAt(sort: Desc)])
   @@map("cost_entries")
+}
+
+// ═════════════════════════════════════════════
+// PHASE 3 – SOCIAL ACCOUNTS
+// OAuth tokens for YouTube + Facebook
+// ═════════════════════════════════════════════
+model SocialAccount {
+  id                String         @id @default(cuid())
+  userId            String
+  platform          SocialPlatform
+  platformAccountId String         // YouTube channel ID / FB page ID
+  accountName       String
+  accountHandle     String?
+  avatarUrl         String?
+  isActive          Boolean        @default(true)
+
+  // OAuth tokens (encrypted)
+  encryptedAccessToken  String
+  encryptedRefreshToken String?
+  tokenExpiresAt        DateTime?
+  scopes                String[]   @default([])
+
+  // Platform-specific metadata
+  metadata          Json?          // subscribers, likes, etc.
+
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduledPosts   ScheduledPost[]
+  postingJobs      PostingJob[]
+  communityPosts   YoutubeCommunityPost[]
+
+  @@unique([userId, platform, platformAccountId])
+  @@index([userId])
+  @@map("social_accounts")
+}
+
+enum SocialPlatform {
+  YOUTUBE
+  FACEBOOK
+  INSTAGRAM
+  TIKTOK
+}
+
+// ═════════════════════════════════════════════
+// PHASE 3 – SCHEDULED POSTS
+// Unified queue for all platforms
+// ═════════════════════════════════════════════
+model ScheduledPost {
+  id              String         @id @default(cuid())
+  userId          String
+  socialAccountId String
+  platform        SocialPlatform
+  postType        PostType
+  status          PostStatus     @default(DRAFT)
+
+  // Content
+  title           String?
+  description     String?
+  tags            String[]       @default([])
+  hashtags        String[]       @default([])
+
+  // Media
+  videoUrl        String?
+  imageUrls       String[]       @default([])
+  thumbnailUrl    String?
+
+  // YouTube-specific
+  ytCategory      String?        // YouTube category ID
+  ytPrivacy       String?        @default("public") // public|private|unlisted
+  ytIsShorts      Boolean        @default(false)
+  ytChapters      Json?          // [{title, startTime}]
+  ytMadeForKids   Boolean        @default(false)
+  ytNotifySubscribers Boolean    @default(true)
+
+  // Facebook-specific
+  fbPageId        String?
+  fbCarouselItems Json?          // [{imageUrl, title, description, link}]
+  fbStoryDuration Int?           @default(86400) // seconds
+  fbBoostEnabled  Boolean        @default(false)
+  fbTargeting     Json?
+
+  // Scheduling
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  timezone        String         @default("UTC")
+
+  // Results
+  platformPostId  String?        // ID returned by platform API
+  platformUrl     String?        // Direct URL to the post
+  errorMessage    String?
+  retryCount      Int            @default(0)
+  maxRetries      Int            @default(3)
+
+  // AI metadata
+  aiGenerated     Boolean        @default(false)
+  aiPrompt        String?
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  postingJobs   PostingJob[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([platform])
+  @@map("scheduled_posts")
+}
+
+enum PostType {
+  // YouTube
+  YT_VIDEO
+  YT_SHORT
+  YT_COMMUNITY
+
+  // Facebook
+  FB_FEED
+  FB_REEL
+  FB_STORY
+  FB_CAROUSEL
+
+  // Generic
+  GENERIC_VIDEO
+  GENERIC_IMAGE
+  GENERIC_TEXT
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  QUEUED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  CANCELLED
+  PAUSED
+}
+
+// ═════════════════════════════════════════════
+// PHASE 3 – POSTING JOBS
+// Execution log for auto-posting service
+// ═════════════════════════════════════════════
+model PostingJob {
+  id              String     @id @default(cuid())
+  userId          String
+  socialAccountId String
+  scheduledPostId String?
+  platform        SocialPlatform
+  status          JobRunStatus @default(PENDING)
+
+  attemptNumber   Int          @default(1)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  errorMessage    String?
+  errorCode       String?
+  responsePayload Json?
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount  @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  scheduledPost ScheduledPost? @relation(fields: [scheduledPostId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("posting_jobs")
+}
+
+enum JobRunStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  RETRYING
+}
+
+// ═════════════════════════════════════════════
+// PHASE 3 – YOUTUBE COMMUNITY POSTS
+// ═════════════════════════════════════════════
+model YoutubeCommunityPost {
+  id              String         @id @default(cuid())
+  userId          String
+  socialAccountId String
+  content         String
+  imageUrl        String?
+  pollOptions     String[]       @default([])
+  isPoll          Boolean        @default(false)
+  status          PostStatus     @default(DRAFT)
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  platformPostId  String?
+  errorMessage    String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([scheduledAt])
+  @@map("youtube_community_posts")
 }

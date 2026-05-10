@@ -20,6 +20,10 @@ import {
   Search,
   LayoutTemplate,
   DollarSign,
+  Youtube,
+  Facebook,
+  Calendar,
+  Link2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -89,6 +93,35 @@ const navSections = [
         label: "Media Library",
         href: "/dashboard/media",
         icon: Library,
+      },
+    ],
+  },
+  {
+    label: "Social Media",
+    items: [
+      {
+        label: "Social Accounts",
+        href: "/dashboard/social/accounts",
+        icon: Link2,
+        badge: "NEW",
+        badgeColor: "bg-violet-500/20 text-violet-400 border-violet-500/30",
+      },
+      {
+        label: "YouTube",
+        href: "/dashboard/social/youtube",
+        icon: Youtube,
+        badgeColor: "bg-red-500/20 text-red-400 border-red-500/30",
+      },
+      {
+        label: "Facebook",
+        href: "/dashboard/social/facebook",
+        icon: Facebook,
+        badgeColor: "bg-blue-500/20 text-blue-400 border-blue-500/30",
+      },
+      {
+        label: "Scheduler",
+        href: "/dashboard/social/scheduler",
+        icon: Calendar,
       },
     ],
   },
